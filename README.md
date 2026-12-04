@@ -31,30 +31,64 @@ WorkSight Face Recognition & Cloud API (https://worksight.hashnate.com/api/v1)
 
 > Face photos, face data, and camera video remain inside WorkSight; this app consumes attendance, timesheet, and organization APIs only.
 
-## Installation (Frappe Bench)
+## Installation & Auto-Plug Setup (Frappe Bench)
+
+**Prerequisites:** `erpnext` and `hrms` must be installed on the target site.
+
+### Option A: Direct `bench get-app` (Recommended for New Sites)
+
+Install directly from the standalone plugin branch `worksight-hrms` on `Hashnate/ERPnext_Master`:
 
 ```bash
-bench get-app --soft-link /path/to/ERPnext_Master/worksight_hrms
+bench get-app --branch worksight-hrms https://github.com/Hashnate/ERPnext_Master.git
 bench --site <your-site> install-app worksight_hrms
 bench --site <your-site> migrate
+bench build --app worksight_hrms
+bench --site <your-site> enable-scheduler
 ```
 
-**Prerequisites:** `erpnext` and `hrms` must be installed on the site.
+### Option B: Clone & Auto-Plug Script (Standalone Branch or Monorepo Clone)
+
+Clone either the standalone `worksight-hrms` branch or the `ERPnext_Master` monorepo, then run `scripts/plug_into_erpnext.sh` from inside `worksight_hrms`:
+
+```bash
+# Zero-touch plug-in (auto-detects bench & site, installs app, migrates, builds JS, enables scheduler)
+bash ./scripts/plug_into_erpnext.sh --site <your-site>
+
+# Optional: plug in AND auto-connect WorkSight API + register live webhook + run initial sync
+bash ./scripts/plug_into_erpnext.sh \
+  --site <your-site> \
+  --api-key "ws_live_..." \
+  --public-url "https://your-erpnext-domain.com" \
+  --register-webhook \
+  --sync
+```
+
+You can also copy `.env.example` to `.env` (or set `worksight_*` keys in `sites/<your-site>/site_config.json`) before running `install-app`, `migrate`, or `plug_into_erpnext.sh` so `WorkSight Settings` is configured automatically on first boot.
+
+### What Gets Plugged In Automatically
+
+- **`after_install` & `after_migrate`** (`worksight_hrms.worksight_hrms.install`): Idempotently creates **Late Deduction** (`WSLD`) and **Overtime** (`WSOT`) Salary Components, binds **WorkSight Settings** defaults (`enabled`, `default_company`, `default_timezone`, Salary Components), and applies any `WORKSIGHT_*` env or `site_config.json` overrides without overwriting user-edited settings.
+- **`Company.after_insert`**: If `worksight_hrms` is installed before ERPNext's Setup Wizard creates a `Company`, the first created `Company` is automatically bound as `default_company`.
+- **Desk UI & Workspace**: Registers the **WorkSight HRMS** Workspace (`/app/worksight-hrms` or `/desk/worksight-hrms`), **WorkSight Settings** action buttons, and **Employee** form actions (`public/js/employee_worksight.js`).
+- **Event & Scheduler Hooks**: Wires `Attendance`, `WorkSight Late Record`, and `WorkSight Overtime Record` document hooks plus hourly WorkSight API sync and daily payroll sync.
+- **Verification**: Run `bench --site <your-site> execute worksight_hrms.worksight_hrms.install.verify_plugin_setup` anytime to inspect readiness.
 
 ## Configuration (`WorkSight Settings`)
 
-1. Open **WorkSight Settings** in Desk (`/desk/worksight-settings`).
+1. Open **WorkSight HRMS** Workspace (`/desk/worksight-hrms`) or **WorkSight Settings** (`/desk/worksight-settings`).
 2. Under **WorkSight API Connection**:
    - **WorkSight API Base URL**: `https://worksight.hashnate.com/api/v1` (HTTPS required)
    - **WorkSight API Key**: `ws_live_...`
    - **Default Company**: e.g. `Hashnate`
-   - **Away Threshold (Minutes)**: `15` (used for `/timesheets`, `/presence/now`, and webhooks)
+   - **Away Threshold (Minutes)**: `1` (used for `/timesheets`, `/presence/now`, and webhooks)
    - Enable **Enable Hourly WorkSight API Sync**, **Auto-Create Missing Employees from WorkSight**, and **Use WorkSight Timesheets for Payroll Hours**.
 3. Under **Webhook Security & Deduplication**:
    - **Webhook Secret**: `whsec_...` (automatically stored by `register_worksight_webhook`)
    - **Default Office Timezone**: `Asia/Colombo`
 4. Under **Late Arrival Policy** & **Overtime Policy**:
-   - Link **Late Deduction Salary Component** (`Late Deduction`) and **Overtime Salary Component** (`Overtime`).
+   - Verify **Late Deduction Salary Component** (`Late Deduction`) and **Overtime Salary Component** (`Overtime`).
+5. Use the **Actions** menu on **WorkSight Settings** for **Sync All**, **Sync Timesheets**, **Register Live Webhook**, **Test Webhook Delivery**, **View Webhook Deliveries**, **Live Office Presence**, **Sync Payroll Inputs**, and **Initialize Default Components**.
 
 ## Connecting Real WorkSight & Removing Dummy Data (Local Bench)
 
@@ -66,9 +100,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\connect_real_worksight.ps1
 
 ## Deploying & Plugging Into Live Frappe Cloud (`https://hrms-plg-akc.nvi.frappe.cloud/`)
 
-1. **Publish standalone app repository** (Frappe Cloud requires `pyproject.toml` at the repository root; push only the `worksight_hrms/` subtree from your current working branch `afham` to a dedicated GitHub repo such as `Hashnate/worksight_hrms`).
+1. **Plugin branch on GitHub** (`Hashnate/ERPnext_Master`, branch `worksight-hrms`):
+   - Frappe Cloud requires `pyproject.toml` at the repository/branch root. The `worksight-hrms` branch is split from `afham`'s `worksight_hrms/` subtree so `pyproject.toml` sits at the root.
 2. **Frappe Cloud Private Bench**:
-   - Add `worksight_hrms` from GitHub to your Private Bench (alongside `frappe`, `erpnext`, `hrms`) and **Deploy Bench**.
+   - Add `Hashnate/ERPnext_Master` (branch **`worksight-hrms`**) from GitHub to your Private Bench (alongside `frappe`, `erpnext`, `hrms`) and **Deploy Bench**.
    - Install `worksight_hrms` on your site (test on a staging clone first, then `https://hrms-plg-akc.nvi.frappe.cloud/`).
    - Confirm **Scheduler** is enabled on the site.
 3. **Configure & Register Live Webhook**:
