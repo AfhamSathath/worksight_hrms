@@ -99,6 +99,14 @@ class TestPluginSetup(unittest.TestCase):
 		self.assertTrue((REPO_ROOT / "pyproject.toml").is_file())
 		self.assertTrue((REPO_ROOT / "LICENSE").is_file())
 
+		pyproject_text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+		for dep in (
+			'frappe = ">=16.0.0,<17.0.0"',
+			'erpnext = ">=16.0.0,<17.0.0"',
+			'hrms = ">=16.0.0,<17.0.0"',
+		):
+			self.assertIn(dep, pyproject_text)
+
 		from worksight_hrms import hooks
 
 		self.assertEqual(hooks.app_name, "worksight_hrms")
@@ -267,7 +275,13 @@ class TestPluginSetup(unittest.TestCase):
 		self.assertTrue(env_example.is_file())
 
 		plug_text = plug_script.read_text(encoding="utf-8")
-		for token in ("install-app worksight_hrms", "migrate", "enable-scheduler", "verify_plugin_setup"):
+		for token in (
+			"install-app worksight_hrms",
+			"migrate",
+			"enable-scheduler",
+			"verify_plugin_setup",
+			"version-16",
+		):
 			self.assertIn(token, plug_text)
 
 		self.assertIn(

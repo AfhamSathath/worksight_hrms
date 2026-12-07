@@ -31,16 +31,23 @@ WorkSight Face Recognition & Cloud API (https://worksight.hashnate.com/api/v1)
 
 > Face photos, face data, and camera video remain inside WorkSight; this app consumes attendance, timesheet, and organization APIs only.
 
-## Installation & Auto-Plug Setup (Frappe Bench)
+## Installation & Auto-Plug Setup (Frappe Bench — ERPNext v16)
 
-**Prerequisites:** `erpnext` and `hrms` must be installed on the target site.
+**Prerequisites:** `erpnext` (**version-16**) and `hrms` (**version-16**) must be installed on the target site.
+
+> **Note:** `frappe/hrms` does not have a `version-17` branch. Always fetch `hrms` from `--branch version-16`.
 
 ### Option A: Direct `bench get-app` (Recommended for New Sites)
 
-Install directly from the standalone plugin branch `worksight-hrms` on `Hashnate/ERPnext_Master`:
+Install `hrms` (if not already present) and `worksight_hrms` from GitHub:
 
 ```bash
-bench get-app --branch worksight-hrms https://github.com/Hashnate/ERPnext_Master.git
+# 1. Download & install Frappe HRMS v16 (skip if already installed on your site)
+bench get-app --branch version-16 --skip-assets hrms
+bench --site <your-site> install-app hrms
+
+# 2. Download & install WorkSight HRMS
+bench get-app --branch main --skip-assets https://github.com/AfhamSathath/worksight_hrms.git
 bench --site <your-site> install-app worksight_hrms
 bench --site <your-site> migrate
 bench build --app worksight_hrms
