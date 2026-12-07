@@ -101,8 +101,8 @@ class TestPluginSetup(unittest.TestCase):
 
 		pyproject_text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
 		for dep in (
-			'frappe = ">=16.0.0,<17.0.0"',
-			'erpnext = ">=16.0.0,<17.0.0"',
+			'frappe = ">=14.0.0-dev"',
+			'erpnext = ">=14.0.0-dev"',
 		):
 			self.assertIn(dep, pyproject_text)
 		self.assertNotIn("hrms =", pyproject_text)
