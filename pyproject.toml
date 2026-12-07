@@ -13,9 +13,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Hashnate/ERPnext_Master/tree/afham/worksight_hrms"
-Repository = "https://github.com/Hashnate/ERPnext_Master"
-Issues = "https://github.com/Hashnate/ERPnext_Master/issues"
+Homepage = "https://github.com/AfhamSathath/worksight_hrms"
+Repository = "https://github.com/AfhamSathath/worksight_hrms"
+Issues = "https://github.com/AfhamSathath/worksight_hrms/issues"
 
 [build-system]
 requires = ["flit_core >=3.4,<4"]

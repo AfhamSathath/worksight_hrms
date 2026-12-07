@@ -1,0 +1,54 @@
+name: WorkSight HRMS Linters
+
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+
+jobs:
+  ruff:
+    name: Ruff Lint & Format Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Ruff
+        run: pip install ruff
+
+      - name: Run Ruff check
+        run: ruff check .
+
+      - name: Run Ruff format check
+        run: ruff format --check .
+
+  semgrep:
+    name: Frappe Semgrep Rules
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download Frappe Semgrep rules
+        run: git clone --depth 1 https://github.com/frappe/semgrep-rules.git /tmp/frappe-semgrep-rules
+
+      - name: Install Semgrep
+        run: pip install semgrep
+
+      - name: Run Semgrep security & Frappe checks
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: semgrep scan --no-git-ignore --config /tmp/frappe-semgrep-rules/rules --error worksight_hrms
