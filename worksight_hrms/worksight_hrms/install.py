@@ -57,6 +57,8 @@ def _pick_free_abbr(preferred: str) -> str:
 
 def _ensure_salary_component(name: str, component_type: str, abbr: str) -> bool:
 	"""Create a Salary Component if missing. Returns True when created."""
+	if hasattr(frappe.db, "table_exists") and not frappe.db.table_exists("Salary Component"):
+		return False
 	if frappe.db.exists("Salary Component", name):
 		return False
 

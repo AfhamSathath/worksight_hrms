@@ -103,15 +103,15 @@ class TestPluginSetup(unittest.TestCase):
 		for dep in (
 			'frappe = ">=16.0.0,<17.0.0"',
 			'erpnext = ">=16.0.0,<17.0.0"',
-			'hrms = ">=16.0.0,<17.0.0"',
 		):
 			self.assertIn(dep, pyproject_text)
+		self.assertNotIn("hrms =", pyproject_text)
 
 		from worksight_hrms import hooks
 
 		self.assertEqual(hooks.app_name, "worksight_hrms")
 		self.assertIn("erpnext", hooks.required_apps)
-		self.assertIn("hrms", hooks.required_apps)
+		self.assertNotIn("hrms", hooks.required_apps)
 
 		# Verify dotted hook targets resolve cleanly
 		dotted_targets = [hooks.after_install, hooks.after_migrate]
