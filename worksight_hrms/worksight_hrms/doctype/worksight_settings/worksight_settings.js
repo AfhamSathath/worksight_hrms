@@ -99,8 +99,137 @@ function formatDeliveriesHtml(deliveries) {
 	`;
 }
 
+function enhanceWorkSightAccessibility(frm) {
+	if (!frm || !frm.$wrapper) {
+		return;
+	}
+	const root = frm.$wrapper.get(0);
+	if (!root) {
+		return;
+	}
+
+	// BUG-002: Ensure every visible control has a programmatic <label for="..."> association
+	const controls = root.querySelectorAll(".frappe-control");
+	controls.forEach((ctrl, idx) => {
+		const fieldname = ctrl.getAttribute("data-fieldname") || `field_${idx}`;
+		const labelEl = ctrl.querySelector("label.control-label");
+		const inputEl = ctrl.querySelector("input, select, textarea");
+		if (labelEl && inputEl) {
+			if (!inputEl.id) {
+				inputEl.id = `ws-input-${fieldname}-${idx}`;
+			}
+			labelEl.setAttribute("for", inputEl.id);
+			const labelText = (labelEl.textContent || "").trim();
+			if (labelText && !inputEl.getAttribute("aria-label")) {
+				inputEl.setAttribute("aria-label", labelText);
+			}
+		}
+	});
+
+	// BUG-002: Ensure page heading hierarchy (h1 -> h2 -> h3) and navbar/comment aria-labels
+	document.querySelectorAll(".page-head h3.title-text").forEach((titleHeading) => {
+		if (titleHeading.parentNode) {
+			const h1 = document.createElement("h1");
+			for (const attr of titleHeading.attributes) {
+				h1.setAttribute(attr.name, attr.value);
+			}
+			h1.setAttribute("role", "heading");
+			h1.setAttribute("aria-level", "1");
+			h1.innerHTML = titleHeading.innerHTML;
+			titleHeading.parentNode.replaceChild(h1, titleHeading);
+		}
+	});
+	document.querySelectorAll(".page-head .title-area").forEach((titleArea) => {
+		if (!titleArea.querySelector('h1, [role="heading"][aria-level="1"]')) {
+			const titleEl =
+				titleArea.querySelector('[aria-current="page"], .breadcrumb-item:last-child, .title-text') ||
+				titleArea.firstElementChild;
+			if (titleEl && !titleEl.classList.contains("page-indicator-pill")) {
+				titleEl.setAttribute("role", "heading");
+				titleEl.setAttribute("aria-level", "1");
+			}
+		}
+	});
+
+	const navbarSearch = document.querySelector("#navbar-search");
+	if (
+		navbarSearch &&
+		!navbarSearch.getAttribute("aria-label") &&
+		!navbarSearch.getAttribute("aria-labelledby")
+	) {
+		navbarSearch.setAttribute("aria-label", __("Search or type a command"));
+	}
+
+	document
+		.querySelectorAll('.ql-editor[contenteditable="true"], .comment-box .ql-editor, .ql-editor')
+		.forEach((editor) => {
+			if (!editor.getAttribute("role")) {
+				editor.setAttribute("role", "textbox");
+			}
+			if (!editor.getAttribute("aria-label") && !editor.getAttribute("aria-labelledby")) {
+				editor.setAttribute("aria-label", __("Add a comment"));
+			}
+		});
+
+	const sectionHeads = root.querySelectorAll(".section-head");
+	sectionHeads.forEach((el) => {
+		if (!el.getAttribute("role")) {
+			el.setAttribute("role", "heading");
+			el.setAttribute("aria-level", "2");
+		}
+	});
+
+	document
+		.querySelectorAll(
+			".form-footer h4, .timeline-head h4, .comment-box h4, .new-timeline h4, .form-section h4, .layout-main-section h4"
+		)
+		.forEach((el) => {
+			if (el.parentNode) {
+				const h3 = document.createElement("h3");
+				for (const attr of el.attributes) {
+					h3.setAttribute(attr.name, attr.value);
+				}
+				h3.innerHTML = el.innerHTML;
+				el.parentNode.replaceChild(h3, el);
+			}
+		});
+}
+
+function bindAwayThresholdGuard(frm) {
+	const field = frm.fields_dict?.away_after_minutes;
+	if (!field || !field.$input || field._ws_guard_bound) {
+		return;
+	}
+	field._ws_guard_bound = true;
+	field.$input.on("input", () => {
+		frm._ws_raw_away_threshold = String(field.$input.val() ?? "").trim();
+	});
+}
+
 frappe.ui.form.on("WorkSight Settings", {
+	validate(frm) {
+		const raw = frm._ws_raw_away_threshold;
+		if (raw !== undefined && raw !== null && raw !== "" && !/^\d+$/.test(raw)) {
+			frappe.msgprint(__("Away Threshold (Minutes) must be an integer between 1 and 120."));
+			frappe.validated = false;
+			return;
+		}
+		const val = frm.doc.away_after_minutes;
+		if (val === null || val === undefined || val === "" || Number(val) < 1 || Number(val) > 120) {
+			frappe.msgprint(__("Away Threshold (Minutes) must be between 1 and 120."));
+			frappe.validated = false;
+		}
+	},
+
+	after_save(frm) {
+		frm._ws_raw_away_threshold = undefined;
+	},
+
 	refresh(frm) {
+		frm._ws_raw_away_threshold = undefined;
+		bindAwayThresholdGuard(frm);
+		setTimeout(() => enhanceWorkSightAccessibility(frm), 0);
+		setTimeout(() => enhanceWorkSightAccessibility(frm), 400);
 		if (!frm.doc.api_key && !frm.doc.webhook_secret) {
 			frm.set_intro(
 				__(

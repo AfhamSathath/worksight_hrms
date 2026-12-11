@@ -8,6 +8,9 @@ import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime
 
+from worksight_hrms.worksight_hrms.doctype.worksight_settings.worksight_settings import (
+	resolve_employee_match_field,
+)
 from worksight_hrms.worksight_hrms.services.security import (
 	normalize_checkin_payload,
 	verify_bearer_token,
@@ -16,6 +19,7 @@ from worksight_hrms.worksight_hrms.services.security import (
 )
 
 _ALLOWED_MATCH_FIELDS = {"attendance_device_id", "name", "employee_number"}
+MAX_WEBHOOK_PAYLOAD_BYTES = 128 * 1024
 
 
 def _get_settings():
@@ -41,6 +45,8 @@ def _authenticate_request(settings) -> None:
 
 	headers = request.headers or {}
 	raw_body = request.get_data() or b""
+	if len(raw_body) > MAX_WEBHOOK_PAYLOAD_BYTES:
+		frappe.throw(_("Webhook payload exceeds maximum allowed size."), frappe.ValidationError)
 	sig_header_name = settings.signature_header or "X-WorkSight-Signature"
 	tolerance = cint(settings.timestamp_tolerance_seconds)
 
@@ -50,7 +56,10 @@ def _authenticate_request(settings) -> None:
 		secret,
 		tolerance_seconds=tolerance,
 	)
-	bearer_ok = bool(bearer) and verify_bearer_token(headers.get("Authorization"), bearer)
+	token_header = headers.get("Authorization") or headers.get("X-WorkSight-Token")
+	if token_header and not token_header.lower().startswith("bearer "):
+		token_header = f"Bearer {token_header}"
+	bearer_ok = bool(bearer) and verify_bearer_token(token_header, bearer)
 
 	if not (hmac_ok or bearer_ok):
 		frappe.throw(_("Invalid WorkSight webhook credentials."), frappe.AuthenticationError)
@@ -63,9 +72,15 @@ def _authenticate_request(settings) -> None:
 def _extract_events_from_request() -> list[dict[str, Any]]:
 	request = getattr(frappe, "request", None)
 	if request is not None:
-		raw_data = request.get_data(as_text=True) or ""
+		raw_bytes = request.get_data() or b""
+		if len(raw_bytes) > MAX_WEBHOOK_PAYLOAD_BYTES:
+			frappe.throw(_("Webhook payload exceeds maximum allowed size."), frappe.ValidationError)
+		raw_data = raw_bytes.decode("utf-8", errors="replace")
 		if raw_data.strip():
-			parsed = json.loads(raw_data)
+			try:
+				parsed = json.loads(raw_data)
+			except (json.JSONDecodeError, TypeError, ValueError):
+				frappe.throw(_("Invalid JSON payload in webhook request."), frappe.ValidationError)
 		else:
 			parsed = dict(frappe.form_dict or {})
 			parsed.pop("cmd", None)
@@ -75,16 +90,20 @@ def _extract_events_from_request() -> list[dict[str, Any]]:
 
 	if isinstance(parsed, list):
 		return parsed
-	if isinstance(parsed, dict) and isinstance(parsed.get("events"), list):
-		return parsed["events"]
 	if isinstance(parsed, dict):
+		if "events" in parsed:
+			if not isinstance(parsed["events"], list):
+				frappe.throw(_("Webhook 'events' field must be a JSON array."), frappe.ValidationError)
+			return parsed["events"]
 		return [parsed]
-	frappe.throw(_("Webhook body must be a JSON object or list of events."))
+	frappe.throw(_("Webhook body must be a JSON object or list of events."), frappe.ValidationError)
 	return []
 
 
 def _resolve_employee(identifier: str, match_field: str) -> str | None:
-	primary = match_field if match_field in _ALLOWED_MATCH_FIELDS else "attendance_device_id"
+	primary = resolve_employee_match_field(match_field)
+	if primary not in _ALLOWED_MATCH_FIELDS:
+		primary = "attendance_device_id"
 	search_order = [primary] + [
 		f for f in ("attendance_device_id", "employee_number", "name") if f != primary
 	]
